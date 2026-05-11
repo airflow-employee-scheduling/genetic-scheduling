@@ -79,7 +79,7 @@ Projekt zawiera **dwa scenariusze** (oba w `configs/`):
    (`poniedzialek`..`niedziela`), 2 zmiany (`rano`, `popoludnie`),
    `required_staff=2`, `max_shifts_per_day=1`. Do demo i testów.
 
-2. **Miesięczny** — `scenariusz_miesieczny.json`, nazwa
+2. **Miesięczny** — `monthly_scenario.json`, nazwa
    `scenariusz_miesieczny_20p_30d_3z`. 20 pracowników (Adam…Urszula), 30 dni
    (`dzien_01`..`dzien_30`, `dzien_01` traktowany jako poniedziałek),
    3 zmiany (`rano`, `popoludnie`, `noc`), per-shift `required_staff_per_shift =
@@ -129,7 +129,7 @@ Każdy DAG ma identyczną strukturę 4 tasków:
 2. **`run_one_experiment[…]`** — dynamic task mapping `.expand()` per
    konfiguracja. Tu jest różnica między wariantami (patrz niżej).
 3. **`summarize`** — agregacja do logów (liczba sukcesów, najlepsza kara, itp).
-4. **`zapisz_dag_run`** — z `trigger_rule="all_done"`, zapisuje wiersz do
+4. **`record_dag_run`** — z `trigger_rule="all_done"`, zapisuje wiersz do
    `results/dag_runs.csv` (czas całego DAG-a + agregaty). Uruchamia się także
    przy częściowych błędach.
 
@@ -267,6 +267,6 @@ Trzy warstwy, generowane zawsze do `plots/output/`:
 | D14 | Drugi scenariusz | `scenariusz_miesieczny_20p_30d_3z` (20 prac., 30 dni, 3 zmiany) |
 | D15 | Per-shift `required_staff` | Opcjonalne pole `required_staff_per_shift` w scenariuszu (fallback do globalnego `required_staff`) |
 | D16 | Mechanizm wyboru pliku eksperymentów | Airflow `Param` z `enum` (dropdown w UI) |
-| D17 | Pomiar DAG-a | Task `zapisz_dag_run` z `trigger_rule="all_done"` zapisuje wiersz do `results/dag_runs.csv` |
+| D17 | Pomiar DAG-a | Task `record_dag_run` z `trigger_rule="all_done"` zapisuje wiersz do `results/dag_runs.csv` |
 | D18 | Per-scenariusz filtrowanie wykresów | Pliki nazwane `{plot}__{scenariusz}.png`, dane filtrowane po `nazwa_scenariusza` |
 | D19 | REST timeout | 600s (dla scenariusza miesięcznego pop=150, gen=100) |

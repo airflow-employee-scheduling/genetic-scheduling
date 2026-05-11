@@ -105,21 +105,21 @@ def native_employee_scheduling_dag() -> None:
     @task
     def summarize(rows: list[dict]) -> dict:
         """Krótka agregacja — logowana w wyjściu taska, użyteczna do raportu."""
-        udane = sum(1 for row in rows if row.get("status") == "sukces")
-        najlepsza_kara = min(
+        successful_experiments = sum(1 for row in rows if row.get("status") == "sukces")
+        best_total_penalty = min(
             (float(row["kara_calkowita"]) for row in rows
              if row.get("status") == "sukces" and row.get("kara_calkowita") != ""),
             default=None,
         )
         return {
-            "eksperymenty_lacznie": len(rows),
-            "eksperymenty_udane": udane,
-            "najlepsza_kara_calkowita": najlepsza_kara,
-            "sciezka_csv": str(CSV_PATH),
+            "experiments_total": len(rows),
+            "experiments_successful": successful_experiments,
+            "best_total_penalty": best_total_penalty,
+            "csv_path": str(CSV_PATH),
         }
 
     @task(trigger_rule="all_done")
-    def zapisz_dag_run(rows: list[dict], experiment_specs: list[dict]) -> dict:
+    def record_dag_run(rows: list[dict], experiment_specs: list[dict]) -> dict:
         """Zapisuje wiersz do ``results/dag_runs.csv`` z czasem całego DAG-a i
         agregatami. ``trigger_rule="all_done"`` ⇒ uruchamia się także przy
         częściowych błędach."""
@@ -135,9 +135,9 @@ def native_employee_scheduling_dag() -> None:
         duration = (end_time - start_time).total_seconds()
 
         valid_rows = [r for r in rows if r]
-        liczba_sukcesow = sum(1 for r in valid_rows if r.get("status") == "sukces")
-        liczba_bledow = sum(1 for r in valid_rows if r.get("status") == "blad")
-        kary = [
+        success_count = sum(1 for r in valid_rows if r.get("status") == "sukces")
+        error_count = sum(1 for r in valid_rows if r.get("status") == "blad")
+        penalties = [
             float(r["kara_calkowita"]) for r in valid_rows
             if r.get("status") == "sukces" and r.get("kara_calkowita") not in ("", None)
         ]
@@ -152,10 +152,10 @@ def native_employee_scheduling_dag() -> None:
             "czas_startu": start_time.isoformat(),
             "czas_zakonczenia": end_time.isoformat(),
             "czas_calego_daga_sekundy": duration,
-            "liczba_sukcesow": liczba_sukcesow,
-            "liczba_bledow": liczba_bledow,
-            "najlepsza_kara_calkowita": min(kary) if kary else "",
-            "srednia_kara_calkowita": (sum(kary) / len(kary)) if kary else "",
+            "liczba_sukcesow": success_count,
+            "liczba_bledow": error_count,
+            "najlepsza_kara_calkowita": min(penalties) if penalties else "",
+            "srednia_kara_calkowita": (sum(penalties) / len(penalties)) if penalties else "",
         }
         append_dag_run_row(row, DAG_RUNS_CSV)
         return row
@@ -163,7 +163,7 @@ def native_employee_scheduling_dag() -> None:
     experiment_specs = load_experiment_specs()
     rows = run_one_experiment.expand(experiment_spec=experiment_specs)
     summarize(rows)
-    zapisz_dag_run(rows=rows, experiment_specs=experiment_specs)
+    record_dag_run(rows=rows, experiment_specs=experiment_specs)
 
 
 native_employee_scheduling_dag()

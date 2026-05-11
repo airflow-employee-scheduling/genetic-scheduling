@@ -106,7 +106,7 @@ def append_dag_run_row(row: dict[str, Any], csv_path: Path) -> None:
     """Dopisuje jeden wiersz do ``results/dag_runs.csv``.
 
     Również bezpieczne przy współbieżnym zapisie — gdyby natywny i REST DAG
-    skończyły się jednocześnie, oba taski ``zapisz_dag_run`` używają tego
+    skończyły się jednocześnie, oba taski ``record_dag_run`` używają tego
     samego lockfile."""
     _append_row_with_lock(row, csv_path, DAG_RUNS_CSV_FIELDNAMES)
 

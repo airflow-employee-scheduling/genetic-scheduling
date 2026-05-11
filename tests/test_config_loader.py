@@ -46,7 +46,7 @@ def test_load_scenario_handles_all_keyword_for_availability():
 
 
 def test_monthly_scenario_loads_with_per_shift_required_staff():
-    scenario = load_scenario(_repo_configs_dir() / "scenariusz_miesieczny.json")
+    scenario = load_scenario(_repo_configs_dir() / "monthly_scenario.json")
     assert scenario.name == "scenariusz_miesieczny_20p_30d_3z"
     assert len(scenario.employees) == 20
     assert len(scenario.days) == 30
@@ -61,7 +61,7 @@ def test_monthly_scenario_loads_with_per_shift_required_staff():
 
 def test_load_experiments_monthly():
     batch = load_experiments(_repo_configs_dir() / "experiments_monthly.json")
-    assert batch.scenario_file == "scenariusz_miesieczny.json"
+    assert batch.scenario_file == "monthly_scenario.json"
     assert len(batch.experiments) == 14
     # Wszystkie ID zaczynają się od "mon".
     assert all(e.experiment_id.startswith("mon") for e in batch.experiments)

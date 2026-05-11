@@ -1,5 +1,5 @@
 {
-  "scenario_file": "scenariusz_miesieczny.json",
+  "scenario_file": "monthly_scenario.json",
   "experiments": [
     {
       "experiment_id": "mon01_bazowy",

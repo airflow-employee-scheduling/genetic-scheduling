@@ -55,10 +55,10 @@
 - [x] `app/models.py` — `Scenario.required_staff_per_shift` + helper `required_staff_for()`
 - [x] `app/config_loader.py` — obsługa per-shift required_staff
 - [x] `app/fitness.py`, `app/schedule_generator.py` — używają `required_staff_for(shift)`
-- [x] `configs/scenariusz_miesieczny.json` — 20 prac., 30 dni, 3 zmiany (4/4/2)
+- [x] `configs/monthly_scenario.json` — 20 prac., 30 dni, 3 zmiany (4/4/2)
 - [x] `configs/experiments_monthly.json` — 14 eksperymentów (one-factor-at-a-time)
 - [x] `app/results_writer.py` — `DAG_RUNS_CSV_FIELDNAMES`, `append_dag_run_row`
-- [x] DAG-i: Airflow `Param` z dropdownem + task `zapisz_dag_run` (trigger_rule=all_done)
+- [x] DAG-i: Airflow `Param` z dropdownem + task `record_dag_run` (trigger_rule=all_done)
 - [x] REST timeout 180 s → 600 s
 - [x] `plots/generate_plots.py` — per-scenariusz + 2 cross-scenario + 2 dag-level
 - [x] Testy: scenariusz miesięczny, experiments_monthly, per-shift required_staff,

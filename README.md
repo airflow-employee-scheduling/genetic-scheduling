@@ -69,7 +69,7 @@ samych plikach scenariuszy i zapisują wyniki w tym samym layout.
 │   └── rest_employee_scheduling_dag.py
 ├── configs/
 │   ├── default_scenario.json         # 6 prac. × 7 dni × 2 zmiany (szybki)
-│   ├── scenariusz_miesieczny.json    # 20 prac. × 30 dni × 3 zmiany (realistyczny)
+│   ├── monthly_scenario.json         # 20 prac. × 30 dni × 3 zmiany (realistyczny)
 │   ├── experiments.json              # 6 konfiguracji GA dla szybkiego scenariusza
 │   └── experiments_monthly.json      # 14 konfiguracji GA dla scenariusza miesięcznego
 ├── plots/
@@ -148,7 +148,7 @@ Struktura każdego DAG-a (cztery taski):
    zmapowany task per konfiguracja, uruchamiane równolegle przez `LocalExecutor`.
 3. `summarize` — agreguje wiersze z poprzednich tasków, loguje krótkie
    podsumowanie (do logów Airflow).
-4. `zapisz_dag_run` — z `trigger_rule="all_done"` (uruchamia się także przy
+4. `record_dag_run` — z `trigger_rule="all_done"` (uruchamia się także przy
    częściowych błędach). Zapisuje **jeden wiersz** do `results/dag_runs.csv`:
    `identyfikator_uruchomienia`, `dag_id`, `implementacja`,
    `plik_eksperymentow`, `plik_scenariusza`, `liczba_eksperymentow`,
@@ -222,7 +222,7 @@ Nazwa: `scenariusz_domyslny_6p_7d_2z`.
 - Wymagana obsada: 2 osoby per zmiana (jednolite)
 - Maks. 1 zmiana per pracownik per dzień
 
-### Scenariusz miesięczny — `configs/scenariusz_miesieczny.json`
+### Scenariusz miesięczny — `configs/monthly_scenario.json`
 
 Nazwa: `scenariusz_miesieczny_20p_30d_3z`.
 

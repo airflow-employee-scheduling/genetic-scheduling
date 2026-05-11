@@ -1,30 +1,39 @@
-"""Generuje wykresy porównawcze z plików w results/.
+"""Generuje wybrane wykresy do raportu na podstawie plików w results/.
 
 Użycie:
     python plots/generate_plots.py
     python plots/generate_plots.py --results-dir results --output-dir plots/output
 
-Wykresy dzielą się na trzy warstwy:
+Generowane są wyłącznie wykresy potrzebne w raporcie (8 sztuk):
 
-1. **Per-scenariusz** (5 wykresów × liczba scenariuszy w danych) — z plików
-   ``native_results.csv`` / ``rest_results.csv``. Filtrują po
-   ``nazwa_scenariusza`` i nazywają pliki ``{plot}__{scenariusz}.png``, dzięki
-   czemu nigdy nie mieszają wyników z dwóch różnych scenariuszy.
+Z dag_runs.csv:
+1. dag_duration_native_vs_rest.png — czas całego DAG-a per scenariusz (szybki/miesięczny)
 
-2. **Międzyscenariuszowe** (z plików per-eksperyment) — porównują
-   ``szybki`` (domyślny) ze ``miesięcznym`` w jednej grafice.
+Per-eksperyment, scenariusz MIESIĘCZNY:
+2. duration_native_vs_rest__scenariusz_miesieczny_20p_30d_3z.png
+3. total_penalty_native_vs_rest__scenariusz_miesieczny_20p_30d_3z.png
+4. population_size_impact__scenariusz_miesieczny_20p_30d_3z.png   (OFAT: populacja)
+5. generations_impact__scenariusz_miesieczny_20p_30d_3z.png       (OFAT: generacje)
+6. rest_overhead__scenariusz_miesieczny_20p_30d_3z.png
+8. mutation_rate_impact__scenariusz_miesieczny_20p_30d_3z.png     (OFAT: mutacja)
 
-3. **Per uruchomienie DAG-a** (z pliku ``dag_runs.csv``) — czas całego
-   DAG-a oraz zależność czasu od liczby eksperymentów.
+Międzyscenariuszowy:
+7. scenario_quick_vs_monthly.png
+
+**Filtrowanie one-factor-at-a-time (OFAT):** wykresy wpływu pojedynczego
+parametru (populacja, generacje, mutacja) używają tylko eksperymentów z
+odpowiedniej grupy OFAT — wskazanych jawnie po ``identyfikator_eksperymentu``.
+Dzięki temu nie mieszają się eksperymenty z innych grup, które przypadkiem
+mają tę samą wartość parametru (np. baseline pop=60 nie wpadnie do wykresu
+generacji obok eksperymentu generacyjnego pop=60).
 """
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Callable, Iterable
 
 import matplotlib
-matplotlib.use("Agg")
+matplotlib.use("Agg")  # Backend headless — działa w kontenerach i CI bez X-serwera.
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -41,18 +50,52 @@ COL_EXPERIMENT_ID = "identyfikator_eksperymentu"
 COL_SCENARIO_NAME = "nazwa_scenariusza"
 COL_POPULATION_SIZE = "rozmiar_populacji"
 COL_GENERATIONS = "liczba_generacji"
+COL_MUTATION_RATE = "wspolczynnik_mutacji"
 COL_DURATION = "czas_wykonania_sekundy"
 COL_TOTAL_PENALTY = "kara_calkowita"
 COL_STATUS = "status"
 
 # Kolumny dag_runs.csv (patrz app/results_writer.py::DAG_RUNS_CSV_FIELDNAMES).
-COL_DAG_RUN_ID = "identyfikator_uruchomienia"
 COL_DAG_DURATION = "czas_calego_daga_sekundy"
-COL_DAG_EXP_COUNT = "liczba_eksperymentow"
-COL_DAG_SCENARIO_FILE = "plik_scenariusza"
 COL_DAG_EXPERIMENTS_FILE = "plik_eksperymentow"
 
 STATUS_SUCCESS = "sukces"
+
+# Nazwa scenariusza miesięcznego (wartość pola `name`, zostaje po polsku).
+MONTHLY_SCENARIO_NAME = "scenariusz_miesieczny_20p_30d_3z"
+
+# Mapowanie nazw technicznych na czytelne etykiety osi.
+SCENARIO_NAME_TO_LABEL = {
+    "scenariusz_domyslny_6p_7d_2z": "scenariusz domyślny",
+    "scenariusz_miesieczny_20p_30d_3z": "scenariusz miesięczny",
+}
+EXPERIMENTS_FILE_TO_SCENARIO = {
+    "experiments.json": "scenariusz szybki",
+    "experiments_monthly.json": "scenariusz miesięczny",
+}
+
+# Grupy one-factor-at-a-time (eksperymenty miesięczne). Każda grupa zmienia
+# tylko JEDEN parametr, reszta = baseline (mon01_bazowy).
+POPULATION_OFAT_GROUP = [
+    "mon02_populacja_30",
+    "mon01_bazowy",
+    "mon03_populacja_100",
+    "mon04_populacja_150",
+]
+GENERATIONS_OFAT_GROUP = [
+    "mon05_generacje_30",
+    "mon01_bazowy",
+    "mon06_generacje_100",
+]
+MUTATION_OFAT_GROUP = [
+    "mon07_mutacja_005",
+    "mon01_bazowy",
+    "mon08_mutacja_020",
+    "mon09_mutacja_030",
+]
+
+# Stała kolejność implementacji na wykresach (natywna przed REST).
+IMPLEMENTATION_ORDER = ["natywna", "REST"]
 
 
 # ---------- Loadery ----------
@@ -81,6 +124,8 @@ def load_dag_runs(results_dir: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+# ---------- Helpery ----------
+
 def _save_figure(fig: plt.Figure, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
@@ -88,78 +133,83 @@ def _save_figure(fig: plt.Figure, output_path: Path) -> None:
     plt.close(fig)
 
 
-def _safe_label(scenario_name: str) -> str:
-    """Zwraca scenariusz w formie bezpiecznej dla nazw plików (ASCII już jest)."""
-    return scenario_name.replace("/", "_").replace("\\", "_").replace(" ", "_")
+def _order_implementation_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Ustawia kolumny implementacji w kolejności natywna, REST (jeśli obecne)."""
+    desired = [c for c in IMPLEMENTATION_ORDER if c in frame.columns]
+    others = [c for c in frame.columns if c not in desired]
+    return frame[desired + others]
 
 
-# ---------- 5 wykresów per-scenariusz ----------
+# ---------- 1. Czas całego DAG-a per scenariusz ----------
 
-def plot_duration_native_vs_rest(df: pd.DataFrame, output_path: Path, *, scenario_label: str) -> None:
-    pivot = (
-        df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_DURATION)
-          .sort_index()
+def plot_dag_duration_by_scenario(dag_runs_df: pd.DataFrame, output_path: Path) -> None:
+    """Oś X = scenariusz (szybki/miesięczny), dwa słupki (natywna, REST)."""
+    if dag_runs_df.empty or COL_DAG_DURATION not in dag_runs_df.columns:
+        return
+    work = dag_runs_df.copy()
+    work["scenario_label"] = work[COL_DAG_EXPERIMENTS_FILE].map(EXPERIMENTS_FILE_TO_SCENARIO)
+    work = work.dropna(subset=["scenario_label"])
+    if work.empty:
+        return
+    pivot = work.pivot_table(
+        index="scenario_label", columns=COL_IMPLEMENTATION,
+        values=COL_DAG_DURATION, aggfunc="mean",
     )
+    row_order = [s for s in ["scenariusz szybki", "scenariusz miesięczny"] if s in pivot.index]
+    pivot = pivot.reindex(row_order)
+    pivot = _order_implementation_columns(pivot)
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+    pivot.plot(kind="bar", ax=ax)
+    ax.set_xlabel("scenariusz")
+    ax.set_ylabel("czas całego DAG-a [s]")
+    ax.set_title("Czas wykonania całego DAG-a - scenariusz szybki i miesięczny")
+    ax.legend(title="implementacja")
+    plt.setp(ax.get_xticklabels(), rotation=0)
+    _save_figure(fig, output_path)
+
+
+# ---------- 2-3, 6. Per-eksperyment (scenariusz miesięczny) ----------
+
+def plot_duration_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    if monthly_df.empty:
+        return
+    pivot = (
+        monthly_df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_DURATION)
+                  .sort_index()
+    )
+    pivot = _order_implementation_columns(pivot)
     fig, ax = plt.subplots(figsize=(10, 5))
     pivot.plot(kind="bar", ax=ax)
     ax.set_xlabel("identyfikator eksperymentu")
     ax.set_ylabel("czas wykonania [s]")
-    ax.set_title(f"Czas wykonania eksperymentu — implementacja natywna vs REST\nscenariusz: {scenario_label}")
+    ax.set_title("Czas wykonania eksperymentów - scenariusz miesięczny")
     ax.legend(title="implementacja")
     plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
     _save_figure(fig, output_path)
 
 
-def plot_total_penalty_native_vs_rest(df: pd.DataFrame, output_path: Path, *, scenario_label: str) -> None:
+def plot_total_penalty_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    if monthly_df.empty:
+        return
     pivot = (
-        df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_TOTAL_PENALTY)
-          .sort_index()
+        monthly_df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_TOTAL_PENALTY)
+                  .sort_index()
     )
+    pivot = _order_implementation_columns(pivot)
     fig, ax = plt.subplots(figsize=(10, 5))
     pivot.plot(kind="bar", ax=ax)
     ax.set_xlabel("identyfikator eksperymentu")
     ax.set_ylabel("kara całkowita (im mniej, tym lepiej)")
-    ax.set_title(f"Jakość najlepszego rozwiązania — implementacja natywna vs REST\nscenariusz: {scenario_label}")
+    ax.set_title("Jakość rozwiązania - scenariusz miesięczny")
     ax.legend(title="implementacja")
     plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
     _save_figure(fig, output_path)
 
 
-def plot_population_size_impact(df: pd.DataFrame, output_path: Path, *, scenario_label: str) -> None:
-    grouped = (
-        df.groupby([COL_POPULATION_SIZE, COL_IMPLEMENTATION])[COL_TOTAL_PENALTY]
-          .mean()
-          .unstack()
-    )
-    fig, ax = plt.subplots(figsize=(8, 5))
-    grouped.plot(kind="bar", ax=ax)
-    ax.set_xlabel("rozmiar populacji")
-    ax.set_ylabel("średnia kara całkowita")
-    ax.set_title(f"Wpływ rozmiaru populacji na jakość rozwiązania\nscenariusz: {scenario_label}")
-    ax.legend(title="implementacja")
-    plt.setp(ax.get_xticklabels(), rotation=0)
-    _save_figure(fig, output_path)
-
-
-def plot_generations_impact(df: pd.DataFrame, output_path: Path, *, scenario_label: str) -> None:
-    grouped = (
-        df.groupby([COL_GENERATIONS, COL_IMPLEMENTATION])[COL_TOTAL_PENALTY]
-          .mean()
-          .unstack()
-    )
-    fig, ax = plt.subplots(figsize=(8, 5))
-    grouped.plot(kind="bar", ax=ax)
-    ax.set_xlabel("liczba generacji")
-    ax.set_ylabel("średnia kara całkowita")
-    ax.set_title(f"Wpływ liczby generacji na jakość rozwiązania\nscenariusz: {scenario_label}")
-    ax.legend(title="implementacja")
-    plt.setp(ax.get_xticklabels(), rotation=0)
-    _save_figure(fig, output_path)
-
-
-def plot_rest_overhead(df: pd.DataFrame, output_path: Path, *, scenario_label: str) -> None:
+def plot_rest_overhead_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
     """Narzut REST = czas_REST − czas_natywna per sparowane experiment_id."""
-    pivot = df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_DURATION)
+    pivot = monthly_df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_DURATION)
     if not {"natywna", "REST"}.issubset(pivot.columns):
         return
     paired = pivot.dropna(subset=["natywna", "REST"]).copy()
@@ -172,92 +222,103 @@ def plot_rest_overhead(df: pd.DataFrame, output_path: Path, *, scenario_label: s
     paired["narzut_sekundy"].plot(kind="bar", ax=ax, color="steelblue")
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_xlabel("identyfikator eksperymentu")
-    ax.set_ylabel("narzut REST [s]  (REST − natywna)")
-    ax.set_title(f"Narzut komunikacyjny REST względem implementacji natywnej\nscenariusz: {scenario_label}")
+    ax.set_ylabel("narzut REST [s]")
+    ax.set_title("Narzut komunikacyjny REST - scenariusz miesięczny")
     plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
     _save_figure(fig, output_path)
 
 
-PER_SCENARIO_PLOTS: list[tuple[str, Callable]] = [
-    ("duration_native_vs_rest", plot_duration_native_vs_rest),
-    ("total_penalty_native_vs_rest", plot_total_penalty_native_vs_rest),
-    ("population_size_impact", plot_population_size_impact),
-    ("generations_impact", plot_generations_impact),
-    ("rest_overhead", plot_rest_overhead),
-]
+# ---------- 4-5, 8. Wpływ pojedynczego parametru (OFAT) ----------
 
-
-# ---------- Wykresy międzyscenariuszowe ----------
-
-def plot_scenario_quick_vs_monthly(df: pd.DataFrame, output_path: Path) -> None:
-    """Średni czas pojedynczego eksperymentu w rozbiciu na scenariusz × implementację."""
-    if df[COL_SCENARIO_NAME].nunique() < 2:
+def _plot_single_factor_impact(
+    monthly_df: pd.DataFrame,
+    output_path: Path,
+    *,
+    experiment_ids: list[str],
+    factor_column: str,
+    x_label: str,
+    title: str,
+) -> None:
+    """Średnia kara całkowita w funkcji jednego parametru — tylko eksperymenty
+    z podanej grupy OFAT (filtr po ``identyfikator_eksperymentu``)."""
+    subset = monthly_df[monthly_df[COL_EXPERIMENT_ID].isin(experiment_ids)]
+    if subset.empty:
         return
     grouped = (
-        df.groupby([COL_SCENARIO_NAME, COL_IMPLEMENTATION])[COL_DURATION]
-          .mean()
-          .unstack()
+        subset.groupby([factor_column, COL_IMPLEMENTATION])[COL_TOTAL_PENALTY]
+              .mean()
+              .unstack()
     )
+    grouped = _order_implementation_columns(grouped)
+    fig, ax = plt.subplots(figsize=(8, 5))
+    grouped.plot(kind="bar", ax=ax)
+    ax.set_xlabel(x_label)
+    ax.set_ylabel("średnia kara całkowita")
+    ax.set_title(title)
+    ax.legend(title="implementacja")
+    plt.setp(ax.get_xticklabels(), rotation=0)
+    _save_figure(fig, output_path)
+
+
+def plot_population_size_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    _plot_single_factor_impact(
+        monthly_df, output_path,
+        experiment_ids=POPULATION_OFAT_GROUP,
+        factor_column=COL_POPULATION_SIZE,
+        x_label="rozmiar populacji",
+        title="Wpływ rozmiaru populacji na jakość rozwiązania - scenariusz miesięczny",
+    )
+
+
+def plot_generations_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    _plot_single_factor_impact(
+        monthly_df, output_path,
+        experiment_ids=GENERATIONS_OFAT_GROUP,
+        factor_column=COL_GENERATIONS,
+        x_label="liczba generacji",
+        title="Wpływ liczby generacji na jakość rozwiązania - scenariusz miesięczny",
+    )
+
+
+def plot_mutation_rate_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    _plot_single_factor_impact(
+        monthly_df, output_path,
+        experiment_ids=MUTATION_OFAT_GROUP,
+        factor_column=COL_MUTATION_RATE,
+        x_label="współczynnik mutacji",
+        title="Wpływ współczynnika mutacji na jakość rozwiązania - scenariusz miesięczny",
+    )
+
+
+# ---------- 7. Porównanie międzyscenariuszowe ----------
+
+def plot_scenario_quick_vs_monthly(df: pd.DataFrame, output_path: Path) -> None:
+    """Średni czas eksperymentu per scenariusz × implementacja."""
+    if df[COL_SCENARIO_NAME].nunique() < 2:
+        return
+    work = df.copy()
+    work["scenario_label"] = work[COL_SCENARIO_NAME].map(SCENARIO_NAME_TO_LABEL).fillna(work[COL_SCENARIO_NAME])
+    grouped = (
+        work.groupby(["scenario_label", COL_IMPLEMENTATION])[COL_DURATION]
+            .mean()
+            .unstack()
+    )
+    row_order = [s for s in ["scenariusz domyślny", "scenariusz miesięczny"] if s in grouped.index]
+    if row_order:
+        grouped = grouped.reindex(row_order)
+    grouped = _order_implementation_columns(grouped)
+
     fig, ax = plt.subplots(figsize=(9, 5))
     grouped.plot(kind="bar", ax=ax)
     ax.set_xlabel("scenariusz")
     ax.set_ylabel("średni czas eksperymentu [s]")
-    ax.set_title("Porównanie czasu eksperymentu: scenariusz szybki vs miesięczny")
+    ax.set_title("Porównanie czasu eksperymentu - scenariusz domyślny i miesięczny")
     ax.legend(title="implementacja")
     plt.setp(ax.get_xticklabels(), rotation=15, ha="right")
     _save_figure(fig, output_path)
 
 
-def plot_monthly_avg_experiment_time(df: pd.DataFrame, output_path: Path) -> None:
-    """Średni czas eksperymentu dla scenariusza miesięcznego per implementacja."""
-    monthly = df[df[COL_SCENARIO_NAME].str.contains("miesieczny", case=False, na=False)]
-    if monthly.empty:
-        return
-    avg = monthly.groupby(COL_IMPLEMENTATION)[COL_DURATION].mean()
-    fig, ax = plt.subplots(figsize=(6, 5))
-    avg.plot(kind="bar", ax=ax, color=["#1f77b4", "#ff7f0e"][: len(avg)])
-    ax.set_xlabel("implementacja")
-    ax.set_ylabel("średni czas eksperymentu [s]")
-    ax.set_title("Średni czas pojedynczego eksperymentu (scenariusz miesięczny)")
-    plt.setp(ax.get_xticklabels(), rotation=0)
-    _save_figure(fig, output_path)
-
-
-# ---------- Wykresy z dag_runs.csv ----------
-
-def plot_dag_duration_native_vs_rest(dag_runs_df: pd.DataFrame, output_path: Path) -> None:
-    if dag_runs_df.empty or COL_DAG_DURATION not in dag_runs_df.columns:
-        return
-    pivot = dag_runs_df.pivot_table(
-        index=COL_DAG_RUN_ID, columns=COL_IMPLEMENTATION, values=COL_DAG_DURATION, aggfunc="last"
-    ).sort_index()
-    if pivot.empty:
-        return
-    fig, ax = plt.subplots(figsize=(10, 5))
-    pivot.plot(kind="bar", ax=ax)
-    ax.set_xlabel("identyfikator uruchomienia DAG-a")
-    ax.set_ylabel("czas całego DAG-a [s]")
-    ax.set_title("Czas wykonania całego DAG-a — natywna vs REST")
-    ax.legend(title="implementacja")
-    plt.setp(ax.get_xticklabels(), rotation=30, ha="right")
-    _save_figure(fig, output_path)
-
-
-def plot_dag_duration_vs_experiment_count(dag_runs_df: pd.DataFrame, output_path: Path) -> None:
-    if dag_runs_df.empty or COL_DAG_DURATION not in dag_runs_df.columns:
-        return
-    fig, ax = plt.subplots(figsize=(8, 5))
-    for impl, group in dag_runs_df.groupby(COL_IMPLEMENTATION):
-        ax.scatter(group[COL_DAG_EXP_COUNT], group[COL_DAG_DURATION], label=impl, s=60)
-    ax.set_xlabel("liczba eksperymentów w DAG-u")
-    ax.set_ylabel("czas całego DAG-a [s]")
-    ax.set_title("Skalowanie czasu DAG-a względem liczby eksperymentów")
-    ax.legend(title="implementacja")
-    ax.grid(alpha=0.3)
-    _save_figure(fig, output_path)
-
-
-# ---------- Spinacz: generuj wszystko ----------
+# ---------- Spinacz ----------
 
 def generate_all_plots(
     results_dir: Path = DEFAULT_RESULTS_DIR,
@@ -265,40 +326,38 @@ def generate_all_plots(
 ) -> list[Path]:
     df = load_results(results_dir)
     dag_runs_df = load_dag_runs(results_dir)
+    monthly_df = df[df[COL_SCENARIO_NAME] == MONTHLY_SCENARIO_NAME].copy()
+    suffix = MONTHLY_SCENARIO_NAME
+
     written: list[Path] = []
 
-    # 1) Per-scenariusz: 5 wykresów × każdy scenariusz w danych
-    scenario_names = sorted(df[COL_SCENARIO_NAME].dropna().unique())
-    for scenario_name in scenario_names:
-        scenario_df = df[df[COL_SCENARIO_NAME] == scenario_name].copy()
-        suffix = _safe_label(scenario_name)
-        for plot_name, plot_fn in PER_SCENARIO_PLOTS:
-            output_path = output_dir / f"{plot_name}__{suffix}.png"
-            plot_fn(scenario_df, output_path, scenario_label=scenario_name)
-            if output_path.exists():
-                written.append(output_path)
-
-    # 2) Międzyscenariuszowe (z per-eksperyment CSV-ek)
-    cross_plots: list[tuple[str, Callable[[pd.DataFrame, Path], None]]] = [
-        ("scenario_quick_vs_monthly", plot_scenario_quick_vs_monthly),
-        ("monthly_avg_experiment_time", plot_monthly_avg_experiment_time),
-    ]
-    for plot_name, plot_fn in cross_plots:
-        output_path = output_dir / f"{plot_name}.png"
-        plot_fn(df, output_path)
+    def _emit(filename: str, render) -> None:
+        output_path = output_dir / filename
+        render(output_path)
         if output_path.exists():
             written.append(output_path)
 
-    # 3) Z dag_runs.csv
-    dag_plots: list[tuple[str, Callable[[pd.DataFrame, Path], None]]] = [
-        ("dag_duration_native_vs_rest", plot_dag_duration_native_vs_rest),
-        ("dag_duration_vs_experiment_count", plot_dag_duration_vs_experiment_count),
-    ]
-    for plot_name, plot_fn in dag_plots:
-        output_path = output_dir / f"{plot_name}.png"
-        plot_fn(dag_runs_df, output_path)
-        if output_path.exists():
-            written.append(output_path)
+    # 1. dag_runs.csv → czas całego DAG-a per scenariusz
+    _emit("dag_duration_native_vs_rest.png",
+          lambda p: plot_dag_duration_by_scenario(dag_runs_df, p))
+
+    # 2-6, 8. scenariusz miesięczny
+    _emit(f"duration_native_vs_rest__{suffix}.png",
+          lambda p: plot_duration_monthly(monthly_df, p))
+    _emit(f"total_penalty_native_vs_rest__{suffix}.png",
+          lambda p: plot_total_penalty_monthly(monthly_df, p))
+    _emit(f"population_size_impact__{suffix}.png",
+          lambda p: plot_population_size_impact(monthly_df, p))
+    _emit(f"generations_impact__{suffix}.png",
+          lambda p: plot_generations_impact(monthly_df, p))
+    _emit(f"rest_overhead__{suffix}.png",
+          lambda p: plot_rest_overhead_monthly(monthly_df, p))
+    _emit(f"mutation_rate_impact__{suffix}.png",
+          lambda p: plot_mutation_rate_impact(monthly_df, p))
+
+    # 7. międzyscenariuszowy
+    _emit("scenario_quick_vs_monthly.png",
+          lambda p: plot_scenario_quick_vs_monthly(df, p))
 
     return written
 
