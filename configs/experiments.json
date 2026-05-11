@@ -1,0 +1,65 @@
+{
+  "scenario_file": "default_scenario.json",
+  "experiments": [
+    {
+      "experiment_id": "eks01_bazowy",
+      "population_size": 30,
+      "generations": 40,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "eks02_wieksza_populacja",
+      "population_size": 60,
+      "generations": 40,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "eks03_wiecej_generacji",
+      "population_size": 30,
+      "generations": 80,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "eks04_wysoka_mutacja",
+      "population_size": 30,
+      "generations": 40,
+      "mutation_rate": 0.30,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "eks05_ziarno_A",
+      "population_size": 30,
+      "generations": 40,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 7
+    },
+    {
+      "experiment_id": "eks06_ziarno_B",
+      "population_size": 30,
+      "generations": 40,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 2026
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Test / type / lint caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtualenvs
+.venv/
+venv/
+
+# Environment
+.env*
+# Szablon - commitowany do repo (gitignore nie obsługuje inline comments,
+# komentarz musi być w osobnej linii)
+!.env.example
+
+# Docker / logs
+*.log
+logs/
+
+# Airflow runtime (gdyby ktoś odpalał poza Dockerem)
+airflow_home/
+airflow.cfg
+webserver_config.py
+airflow.db
+standalone_admin_password.txt
+
+# Generated results
+results/*.csv
+results/schedules/*.json
+plots/output/*.png
+*.lock
+
+# Keep empty folders
+!results/.gitkeep
+!results/schedules/.gitkeep
+!plots/output/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.ipynb_checkpoints/
+Thumbs.db
+.DS_Store
+
+# Claude Code workspace
+CLAUDE.md
+.claude/
+
+# output
+results/
+plots/output/

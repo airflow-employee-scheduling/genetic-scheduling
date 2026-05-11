@@ -1,0 +1,145 @@
+{
+  "scenario_file": "scenariusz_miesieczny.json",
+  "experiments": [
+    {
+      "experiment_id": "mon01_bazowy",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon02_populacja_30",
+      "population_size": 30,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon03_populacja_100",
+      "population_size": 100,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon04_populacja_150",
+      "population_size": 150,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon05_generacje_30",
+      "population_size": 60,
+      "generations": 30,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon06_generacje_100",
+      "population_size": 60,
+      "generations": 100,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon07_mutacja_005",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.05,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon08_mutacja_020",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.20,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon09_mutacja_030",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.30,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon10_ziarno_7",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 7
+    },
+    {
+      "experiment_id": "mon11_ziarno_1337",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 1337
+    },
+    {
+      "experiment_id": "mon12_ziarno_2026",
+      "population_size": 60,
+      "generations": 60,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 2026
+    },
+    {
+      "experiment_id": "mon13_lekki",
+      "population_size": 30,
+      "generations": 30,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    },
+    {
+      "experiment_id": "mon14_intensywny",
+      "population_size": 150,
+      "generations": 100,
+      "mutation_rate": 0.10,
+      "crossover_rate": 0.70,
+      "tournament_size": 3,
+      "elitism_count": 2,
+      "seed": 42
+    }
+  ]
+}

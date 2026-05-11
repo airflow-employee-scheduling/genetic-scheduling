@@ -1,0 +1,33 @@
+{
+  "name": "scenariusz_domyslny_6p_7d_2z",
+  "days": ["poniedzialek", "wtorek", "sroda", "czwartek", "piatek", "sobota", "niedziela"],
+  "shifts": ["rano", "popoludnie"],
+  "required_staff": 2,
+  "max_shifts_per_day": 1,
+  "weights": {
+    "understaffed": 100,
+    "unavailable": 100,
+    "daily_limit": 100,
+    "fairness": 1,
+    "max_shifts": 1,
+    "preference": 1
+  },
+  "employees": [
+    {"id": "P1", "name": "Jan", "availability": "all"},
+    {"id": "P2", "name": "Anna", "availability": "all"},
+    {"id": "P3", "name": "Piotr", "availability": "all"},
+    {"id": "P4", "name": "Katarzyna", "availability": "all"},
+    {"id": "P5", "name": "Tomasz", "availability": [
+      ["poniedzialek", "rano"], ["wtorek", "rano"], ["sroda", "rano"],
+      ["czwartek", "rano"], ["piatek", "rano"],
+      ["sobota", "rano"], ["sobota", "popoludnie"],
+      ["niedziela", "rano"], ["niedziela", "popoludnie"]
+    ]},
+    {"id": "P6", "name": "Maria", "availability": [
+      ["poniedzialek", "popoludnie"], ["wtorek", "popoludnie"], ["sroda", "popoludnie"],
+      ["czwartek", "popoludnie"], ["piatek", "popoludnie"],
+      ["sobota", "rano"], ["sobota", "popoludnie"],
+      ["niedziela", "rano"], ["niedziela", "popoludnie"]
+    ]}
+  ]
+}
