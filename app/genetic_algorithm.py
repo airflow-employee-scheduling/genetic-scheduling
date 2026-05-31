@@ -1,4 +1,4 @@
-"""Genetic algorithm core: tournament selection, crossover, mutation, elitism."""
+"""Rdzen algorytmu genetycznego: selekcja turniejowa, krzyzowanie, mutacja, elityzm."""
 import random
 from typing import Any
 
@@ -13,26 +13,34 @@ def _tournament_select(
     tournament_size: int,
     rng: random.Random,
 ) -> Schedule:
+    """Selekcja turniejowa: losuje tournament_size osobnikow i zwraca najlepszego."""
     pool = rng.sample(range(len(population)), min(tournament_size, len(population)))
     winner_index = min(pool, key=lambda i: fitnesses[i].total_penalty)
     return population[winner_index]
 
 
 def _copy_schedule(schedule: Schedule) -> Schedule:
+    """Gleboka kopia grafiku, zeby mutacje nie modyfikowaly oryginalu."""
     return {slot: list(employees) for slot, employees in schedule.items()}
 
 
 def run_ga(scenario: Scenario, config: ExperimentConfig) -> dict[str, Any]:
-    """Run the GA and return best schedule, its fitness breakdown, the
-    generation it was found in, and the best-so-far history per generation."""
+    """Uruchamia algorytm genetyczny i zwraca najlepsze znalezione rozwiazanie.
+
+    Zwracany slownik zawiera: najlepszy grafik (best_schedule), jego rozbicie
+    kar (best_fitness), numer generacji, w ktorej go znaleziono
+    (best_generation), oraz historie najlepszej kary w kolejnych generacjach
+    (history). Ziarno z config.seed zapewnia powtarzalnosc.
+    """
     rng = random.Random(config.seed)
 
+    # Populacja poczatkowa: losowe grafiki i ich oceny.
     population: list[Schedule] = [
         random_schedule(scenario, rng) for _ in range(config.population_size)
     ]
     fitnesses: list[FitnessResult] = [compute_penalty(ind, scenario) for ind in population]
 
-    # Track the best individual seen across all generations (best-so-far).
+    # Sledzenie najlepszego osobnika napotkanego do tej pory (best-so-far).
     best_index = min(range(len(population)), key=lambda i: fitnesses[i].total_penalty)
     best_schedule: Schedule = _copy_schedule(population[best_index])
     best_fitness: FitnessResult = fitnesses[best_index]
@@ -40,14 +48,14 @@ def run_ga(scenario: Scenario, config: ExperimentConfig) -> dict[str, Any]:
     history: list[float] = [best_fitness.total_penalty]
 
     for generation in range(1, config.generations + 1):
-        # Elitism: carry top N individuals unchanged into the next population.
+        # Elityzm: przenies najlepsze N osobnikow bez zmian do nowej populacji.
         sorted_indices = sorted(range(len(population)), key=lambda i: fitnesses[i].total_penalty)
         elite_count = max(0, config.elitism_count)
         next_population: list[Schedule] = [
             _copy_schedule(population[i]) for i in sorted_indices[:elite_count]
         ]
 
-        # Fill the rest via tournament selection + crossover + mutation.
+        # Reszte populacji wypelnij potomkami: selekcja, krzyzowanie, mutacja.
         while len(next_population) < config.population_size:
             parent_a = _tournament_select(population, fitnesses, config.tournament_size, rng)
             parent_b = _tournament_select(population, fitnesses, config.tournament_size, rng)
@@ -61,6 +69,7 @@ def run_ga(scenario: Scenario, config: ExperimentConfig) -> dict[str, Any]:
         population = next_population[: config.population_size]
         fitnesses = [compute_penalty(ind, scenario) for ind in population]
 
+        # Aktualizacja best-so-far, jesli biezaca generacja poprawila wynik.
         generation_best_index = min(
             range(len(population)), key=lambda i: fitnesses[i].total_penalty
         )

@@ -1,12 +1,11 @@
-"""FastAPI worker — REST endpoint for the Airflow REST DAG.
+"""Worker FastAPI: endpoint REST dla DAG-a REST w Airflow.
 
-Demonstrates the (b) implementation required by Wariant A: Airflow sends an
-HTTP POST per experiment to this worker, which runs the same GA in-process
-and returns the result as JSON.
+Airflow wysyla jeden HTTP POST na eksperyment do tego workera, ktory uruchamia ten sam algorytm
+genetyczny i zwraca wynik jako JSON.
 
-Endpoints:
-- GET  /health           → liveness probe
-- POST /run-experiment   → execute one GA experiment
+Endpointy:
+- GET  /health          sonda zywotnosci,
+- POST /run-experiment  uruchomienie jednego eksperymentu GA.
 """
 from pathlib import Path
 from typing import Any, Optional
@@ -22,10 +21,10 @@ CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
 
 
 class RunExperimentRequest(BaseModel):
-    """Schema for POST /run-experiment.
+    """Schemat zadania POST /run-experiment.
 
-    ``scenario_file`` is a filename relative to ``configs/`` (e.g. ``default_scenario.json``).
-    The worker loads it from the shared volume mount.
+    Pole scenario_file to nazwa pliku wzgledem katalogu configs/
+    (np. default_scenario.json). Worker wczytuje go ze wspoldzielonego wolumenu.
     """
     experiment_id: str = Field(..., min_length=1)
     scenario_file: str = Field(..., min_length=1)
@@ -39,6 +38,7 @@ class RunExperimentRequest(BaseModel):
 
 
 class RunExperimentResponse(BaseModel):
+    """Schemat odpowiedzi: wiersz CSV, najlepszy grafik w JSON i historia kary."""
     csv_row: dict[str, Any]
     best_schedule_json: Optional[dict[str, list[str]]]
     history: list[float]
@@ -49,11 +49,17 @@ app = FastAPI(title="Employee Scheduling Worker", version="1.0.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    """Sonda zywotnosci, zwraca staly status ok."""
     return {"status": "ok"}
 
 
 @app.post("/run-experiment", response_model=RunExperimentResponse)
 def run_experiment_endpoint(request: RunExperimentRequest) -> RunExperimentResponse:
+    """Uruchamia jeden eksperyment GA dla wskazanego scenariusza.
+
+    Zwraca 404, gdy plik scenariusza nie istnieje. W przeciwnym razie wykonuje
+    algorytm i zwraca wynik jako RunExperimentResponse.
+    """
     scenario_path = CONFIGS_DIR / request.scenario_file
     if not scenario_path.exists():
         raise HTTPException(
@@ -75,7 +81,6 @@ def run_experiment_endpoint(request: RunExperimentRequest) -> RunExperimentRespo
     )
 
     result = run_experiment(config, scenario, implementation="REST")
-    # "REST" — akronim pisany wielkimi literami (spójne z legendami wykresów).
     return RunExperimentResponse(
         csv_row=result.to_csv_row(),
         best_schedule_json=result.best_schedule_as_json_dict(),

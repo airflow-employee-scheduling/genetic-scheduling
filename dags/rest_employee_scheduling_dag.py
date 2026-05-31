@@ -1,14 +1,13 @@
-"""Airflow DAG (implementacja B — REST).
+"""DAG Airflow, implementacja B (REST).
 
-Każdy task eksperymentu wysyła HTTP POST do workera FastAPI na
-``API_WORKER_URL`` zamiast uruchamiać GA in-process. Worker wykonuje ten
-sam algorytm i zwraca wynik jako JSON. Demonstruje wariant RPC/REST
-wymagany przez Wariant A.
+Kazdy task eksperymentu wysyla HTTP POST do workera FastAPI pod adresem
+API_WORKER_URL zamiast uruchamiac algorytm w procesie Airflow. Worker wykonuje
+ten sam algorytm i zwraca wynik jako JSON.
 
-Wyjścia:
-- ``results/rest_results.csv`` — jeden wiersz per eksperyment.
-- ``results/schedules/{experiment_id}.json`` — najlepszy grafik per eksperyment.
-- ``results/dag_runs.csv`` — jeden wiersz per uruchomienie DAG-a.
+Wyjscia:
+- results/rest_results.csv: jeden wiersz na eksperyment,
+- results/schedules/{experiment_id}.json: najlepszy grafik na eksperyment,
+- results/dag_runs.csv: jeden wiersz na uruchomienie DAG-a.
 """
 from __future__ import annotations
 
@@ -28,8 +27,8 @@ SCHEDULES_DIR = RESULTS_DIR / "schedules"
 DAG_RUNS_CSV = RESULTS_DIR / "dag_runs.csv"
 
 DEFAULT_API_WORKER_URL = "http://api-worker:8000"
-# Większy timeout — scenariusz miesięczny (pop=150, gen=100) może liczyć
-# kilkanaście-kilkadziesiąt sekund po stronie workera FastAPI.
+# Wiekszy timeout, bo scenariusz miesieczny (pop=150, gen=100) moze liczyc sie
+# po stronie workera FastAPI od kilkunastu do kilkudziesieciu sekund.
 REQUEST_TIMEOUT_SECONDS = 600
 IMPLEMENTATION_LABEL = "REST"
 
@@ -42,7 +41,7 @@ DEFAULT_ARGS = {
 
 @dag(
     dag_id="rest_employee_scheduling_dag",
-    description="Wykonanie eksperymentów GA przez REST/FastAPI.",
+    description="Wykonanie eksperymentow GA przez REST/FastAPI.",
     schedule=None,
     start_date=datetime(2026, 1, 1),
     catchup=False,
@@ -52,11 +51,11 @@ DEFAULT_ARGS = {
         "experiments_file": Param(
             "experiments.json",
             type="string",
-            title="Plik konfiguracji eksperymentów",
+            title="Plik konfiguracji eksperymentow",
             description=(
                 "Nazwa pliku JSON w folderze configs/. "
                 "Wybierz experiments.json dla szybkiego scenariusza (6 prac., 7 dni) "
-                "lub experiments_monthly.json dla scenariusza miesięcznego "
+                "lub experiments_monthly.json dla scenariusza miesiecznego "
                 "(20 prac., 30 dni, 3 zmiany)."
             ),
             enum=["experiments.json", "experiments_monthly.json"],
@@ -67,8 +66,9 @@ def rest_employee_scheduling_dag() -> None:
 
     @task
     def load_experiment_specs() -> list[dict]:
-        """Wczytuje plik eksperymentów wskazany przez Param ``experiments_file``
-        i zwraca listę dictów. Każdy dict niesie ``scenario_file`` z batcha."""
+        """Wczytuje plik eksperymentow wskazany przez parametr experiments_file
+        i zwraca liste slownikow. Kazdy slownik niesie pole scenario_file.
+        """
         from app.config_loader import load_experiments
 
         context = get_current_context()
@@ -81,8 +81,11 @@ def rest_employee_scheduling_dag() -> None:
 
     @task
     def run_one_experiment_via_rest(experiment_spec: dict) -> dict:
-        """Wysyła specyfikację eksperymentu do workera FastAPI i zapisuje
-        otrzymaną odpowiedź lokalnie po stronie Airflow."""
+        """Wysyla specyfikacje eksperymentu do workera FastAPI i zapisuje odpowiedz.
+
+        Odpowiedz workera (wiersz CSV i najlepszy grafik) jest zapisywana
+        lokalnie po stronie Airflow.
+        """
         import requests
 
         from app.results_writer import append_csv_row, save_schedule_json
@@ -106,7 +109,10 @@ def rest_employee_scheduling_dag() -> None:
 
     @task
     def summarize(rows: list[dict]) -> dict:
-        """Krótka agregacja — logowana w wyjściu taska, użyteczna do raportu."""
+        """Agreguje wyniki taskow: liczba eksperymentow, sukcesow i najlepsza kara.
+
+        Wynik trafia do logow Airflow.
+        """
         successful_experiments = sum(1 for row in rows if row.get("status") == "sukces")
         best_total_penalty = min(
             (float(row["kara_calkowita"]) for row in rows
@@ -122,7 +128,11 @@ def rest_employee_scheduling_dag() -> None:
 
     @task(trigger_rule="all_done")
     def record_dag_run(rows: list[dict], experiment_specs: list[dict]) -> dict:
-        """Zapisuje wiersz do ``results/dag_runs.csv`` z czasem całego DAG-a."""
+        """Zapisuje jeden wiersz do results/dag_runs.csv z czasem i agregatami DAG-a.
+
+        Reguly trigger_rule="all_done" sprawiaja, ze task uruchamia sie takze,
+        gdy czesc eksperymentow zakonczyla sie bledem.
+        """
         from app.results_writer import append_dag_run_row
 
         context = get_current_context()
@@ -160,6 +170,9 @@ def rest_employee_scheduling_dag() -> None:
         append_dag_run_row(row, DAG_RUNS_CSV)
         return row
 
+    # Budowa grafu zadan. .expand() tworzy jeden zmapowany task
+    # run_one_experiment_via_rest na kazdy element listy experiment_specs,
+    # czyli rozgalezia wywolania REST rownolegle (dynamic task mapping).
     experiment_specs = load_experiment_specs()
     rows = run_one_experiment_via_rest.expand(experiment_spec=experiment_specs)
     summarize(rows)

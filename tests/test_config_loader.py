@@ -1,4 +1,4 @@
-"""Testy dla app.config_loader — JSON → obiekty domeny."""
+"""Testy dla app.config_loader: wczytywanie JSON do obiektow domeny."""
 import json
 from pathlib import Path
 

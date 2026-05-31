@@ -1,18 +1,19 @@
-"""Domain models: Employee, Scenario, ExperimentConfig, FitnessResult, ExperimentResult.
+"""Modele domeny: Employee, Scenario, ExperimentConfig, FitnessResult, ExperimentResult.
 
-Schedule is represented in memory as ``dict[tuple[str, str], list[str]]`` —
-mapping ``(day, shift)`` to a list of assigned employee IDs. This is not a
-class — it is a plain dict for cheap copy/mutate during the GA.
+Grafik (Schedule) jest reprezentowany w pamieci jako
+``dict[tuple[str, str], list[str]]``, czyli mapowanie pary ``(dzien, zmiana)``
+na liste identyfikatorow przypisanych pracownikow.
 """
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-Slot = tuple[str, str]  # (day, shift_name)
+Slot = tuple[str, str]  # (dzien, nazwa_zmiany)
 Schedule = dict[Slot, list[str]]
 
 
 @dataclass
 class Employee:
+    """Pojedynczy pracownik: dostepnosc, opcjonalny limit zmian i preferencje."""
     id: str
     name: str
     available_slots: set[Slot] = field(default_factory=set)
@@ -22,6 +23,7 @@ class Employee:
 
 @dataclass
 class Scenario:
+    """Opis problemu grafiku: dni, zmiany, wymagana obsada, pracownicy, wagi kar."""
     name: str
     days: list[str]
     shifts: list[str]
@@ -29,22 +31,27 @@ class Scenario:
     max_shifts_per_day: int
     employees: list[Employee]
     weights: dict[str, float] = field(default_factory=dict)
-    # Per-shift override liczby wymaganych pracowników. Klucz: nazwa zmiany.
-    # Brak klucza ⇒ użyj wartości ``required_staff`` (globalny fallback).
+    # Nadpisanie wymaganej obsady dla konkretnej zmiany. Klucz to nazwa zmiany.
+    # Brak klucza oznacza uzycie globalnej wartosci required_staff.
     required_staff_per_shift: dict[str, int] = field(default_factory=dict)
 
     @property
     def slots(self) -> list[Slot]:
+        """Lista wszystkich slotow (dzien, zmiana) w scenariuszu."""
         return [(d, s) for d in self.days for s in self.shifts]
 
     def required_staff_for(self, shift: str) -> int:
-        """Liczba pracowników wymaganych na zmianie ``shift``. Najpierw zagląda
-        do ``required_staff_per_shift``, a w razie braku — zwraca globalny fallback."""
+        """Zwraca liczbe pracownikow wymaganych na danej zmianie.
+
+        Najpierw sprawdza required_staff_per_shift, a gdy nie ma tam wpisu,
+        zwraca globalna wartosc required_staff.
+        """
         return self.required_staff_per_shift.get(shift, self.required_staff)
 
 
 @dataclass
 class ExperimentConfig:
+    """Komplet parametrow jednego uruchomienia algorytmu genetycznego."""
     experiment_id: str
     scenario_name: str
     population_size: int
@@ -58,11 +65,11 @@ class ExperimentConfig:
 
 @dataclass
 class ExperimentBatch:
-    """A batch of experiments sharing one scenario file.
+    """Zestaw eksperymentow korzystajacych z jednego pliku scenariusza.
 
-    Produced by ``app.config_loader.load_experiments``. The DAGs use this to
-    fan out one mapped task per experiment, all reading the same scenario
-    from disk.
+    Tworzony przez app.config_loader.load_experiments. DAG-i uzywaja go do
+    rozgalezienia na jeden zmapowany task per eksperyment, gdzie wszystkie
+    czytaja ten sam scenariusz z dysku.
     """
     scenario_file: str
     experiments: list[ExperimentConfig]
@@ -70,11 +77,12 @@ class ExperimentBatch:
 
 @dataclass
 class FitnessResult:
-    """Breakdown of a single schedule's cost. Lower is better; 0 is perfect.
+    """Rozbicie kosztu pojedynczego grafiku. Mniej znaczy lepiej, 0 oznacza idealnie.
 
-    Pola ``*_penalty`` to ważone kary (wartość × waga), pola ``*_count`` to
-    surowe liczniki naruszeń przed pomnożeniem przez wagę. Hard, soft i total
-    są wyliczane — jedno źródło prawdy per komponent.
+    Pola z koncowka _penalty to wazone kary (liczba naruszen razy waga), a pola
+    z koncowka _count to surowe liczniki naruszen przed pomnozeniem przez wage.
+    Kary twarde, miekkie oraz calkowita sa wyliczane z pojedynczych skladnikow,
+    dzieki czemu kazdy skladnik ma jedno zrodlo prawdy.
     """
     understaffed_shift_penalty: float
     unavailable_employee_penalty: float
@@ -82,7 +90,8 @@ class FitnessResult:
     fairness_penalty: float
     max_shifts_penalty: float
     preference_penalty: float
-    # Surowe liczniki naruszeń — defaultem 0 dla starych call-site'ów.
+    # Surowe liczniki naruszen. Domyslnie 0, zeby starsze wywolania bez
+    # licznikow nadal dzialaly.
     understaffed_shift_count: int = 0
     unavailable_employee_count: int = 0
     daily_limit_count: int = 0
@@ -91,6 +100,7 @@ class FitnessResult:
 
     @property
     def hard_constraint_penalty(self) -> float:
+        """Suma kar twardych (niedoobsadzenie, niedostepnosc, limit dzienny)."""
         return (
             self.understaffed_shift_penalty
             + self.unavailable_employee_penalty
@@ -99,6 +109,7 @@ class FitnessResult:
 
     @property
     def soft_constraint_penalty(self) -> float:
+        """Suma kar miekkich (sprawiedliwosc, limit miesieczny, preferencje)."""
         return (
             self.fairness_penalty
             + self.max_shifts_penalty
@@ -107,11 +118,12 @@ class FitnessResult:
 
     @property
     def total_penalty(self) -> float:
+        """Kara calkowita: suma kar twardych i miekkich."""
         return self.hard_constraint_penalty + self.soft_constraint_penalty
 
     @property
     def hard_violation_count(self) -> int:
-        """Łączna liczba naruszeń twardych (suma surowych liczników)."""
+        """Laczna liczba naruszen twardych (suma surowych licznikow)."""
         return (
             self.understaffed_shift_count
             + self.unavailable_employee_count
@@ -120,18 +132,22 @@ class FitnessResult:
 
     @property
     def soft_violation_count(self) -> int:
-        """Łączna liczba naruszeń miękkich (przekroczenia limitu miesięcznego +
-        nietrafione preferencje). ``fairness`` jest ciągłym odchyleniem
-        standardowym, nie liczbą naruszeń — nie wlicza się tu."""
+        """Laczna liczba naruszen miekkich: przekroczenia limitu miesiecznego
+        plus nietrafione preferencje.
+
+        Sprawiedliwosc (fairness) jest ciaglym odchyleniem standardowym, a nie
+        zliczalnym naruszeniem, wiec nie wlicza sie do tej sumy.
+        """
         return self.max_shifts_count + self.preference_miss_count
 
 
 @dataclass
 class ExperimentResult:
-    """Outcome of one experiment run — in-memory representation of one CSV row.
+    """Wynik jednego eksperymentu, czyli reprezentacja jednego wiersza CSV.
 
-    The ``fitness``, ``best_schedule`` and ``history`` fields are absent in the
-    error path (``status == "error"``). Use ``to_csv_row()`` to flatten for CSV.
+    Pola fitness, best_schedule i history sa puste w sciezce bledu
+    (status == "blad"). Metoda to_csv_row splaszcza wynik do slownika gotowego
+    do zapisania w CSV.
     """
     implementation: str
     experiment_id: str
@@ -151,9 +167,10 @@ class ExperimentResult:
     history: list[float] = field(default_factory=list)
 
     def to_csv_row(self) -> dict[str, Any]:
-        """Płaski słownik zgodny ze schematem CSV (polskie nazwy kolumn).
+        """Zwraca plaski slownik gotowy do zapisu jako jeden wiersz CSV.
 
-        Dla wierszy z ``status == "blad"`` kolumny kar zawierają pusty string."""
+        Dla wierszy z status == "blad" kolumny kar zawieraja pusty string.
+        """
         row: dict[str, Any] = {
             "implementacja": self.implementation,
             "identyfikator_eksperymentu": self.experiment_id,
@@ -194,7 +211,11 @@ class ExperimentResult:
         return row
 
     def best_schedule_as_json_dict(self) -> Optional[dict[str, list[str]]]:
-        """Convert tuple-keyed schedule into ``"day|shift" -> [emp_ids]`` JSON shape."""
+        """Zamienia grafik z kluczami krotkowymi na format JSON.
+
+        Klucz przyjmuje postac "dzien|zmiana", a wartoscia jest lista
+        identyfikatorow pracownikow. Zwraca None, gdy nie ma grafiku.
+        """
         if self.best_schedule is None:
             return None
         return {

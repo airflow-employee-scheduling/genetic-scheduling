@@ -4,7 +4,7 @@ from app.config_loader import load_scenario
 from app.experiment_runner import run_experiment
 from app.models import ExperimentConfig, ExperimentResult, FitnessResult
 
-# Polskie nazwy kolumn — patrz app/results_writer.py::CSV_FIELDNAMES.
+# Wymagane kolumny CSV (patrz app/results_writer.py::CSV_FIELDNAMES).
 REQUIRED_CSV_FIELDS = [
     "implementacja",
     "identyfikator_eksperymentu",

@@ -1,4 +1,4 @@
-"""Load scenarios and experiment lists from JSON files."""
+"""Wczytywanie scenariuszy i list eksperymentow z plikow JSON."""
 import json
 from dataclasses import fields
 from pathlib import Path
@@ -7,6 +7,12 @@ from app.models import Employee, ExperimentBatch, ExperimentConfig, Scenario
 
 
 def load_scenario(path: str | Path) -> Scenario:
+    """Wczytuje scenariusz z pliku JSON i zwraca obiekt Scenario.
+
+    Waliduje obecnosc wymaganych kluczy. Dostepnosc pracownika podana jako
+    "all" oznacza wszystkie sloty, w przeciwnym razie jest lista par
+    [dzien, zmiana]. Rzuca FileNotFoundError lub ValueError przy bledach.
+    """
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Scenario file not found: {path}")
@@ -52,18 +58,18 @@ def load_scenario(path: str | Path) -> Scenario:
 
 
 def load_experiments(path: str | Path) -> ExperimentBatch:
-    """Load a batch of experiment configs from a JSON file.
+    """Wczytuje zestaw konfiguracji eksperymentow z pliku JSON.
 
-    File structure::
+    Oczekiwana struktura pliku::
 
         {
           "scenario_file": "default_scenario.json",
           "experiments": [{experiment_id, population_size, ...}, ...]
         }
 
-    ``scenario_name`` is set to ``""`` in each ExperimentConfig and is expected
-    to be filled by the caller after loading the actual Scenario (so that the
-    CSV row records the scenario's own ``name`` field rather than the filename).
+    Pole scenario_name kazdej konfiguracji jest ustawiane na pusty string i ma
+    byc uzupelnione przez wywolujacego po wczytaniu wlasciwego scenariusza, tak
+    aby wiersz CSV zawieral nazwe scenariusza z pola name, a nie nazwe pliku.
     """
     path = Path(path)
     if not path.exists():

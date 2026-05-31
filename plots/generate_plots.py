@@ -1,31 +1,31 @@
-"""Generuje wybrane wykresy do raportu na podstawie plików w results/.
+"""Generuje wybrane wykresy do raportu na podstawie plikow w results/.
 
-Użycie:
+Uzycie:
     python plots/generate_plots.py
     python plots/generate_plots.py --results-dir results --output-dir plots/output
 
-Generowane są wyłącznie wykresy potrzebne w raporcie (8 sztuk):
+Generowane sa wylacznie wykresy potrzebne w raporcie (8):
 
 Z dag_runs.csv:
-1. dag_duration_native_vs_rest.png — czas całego DAG-a per scenariusz (szybki/miesięczny)
+1. dag_duration_native_vs_rest.png: czas calego DAG-a per scenariusz.
 
-Per-eksperyment, scenariusz MIESIĘCZNY:
+Per eksperyment, scenariusz miesieczny:
 2. duration_native_vs_rest__scenariusz_miesieczny_20p_30d_3z.png
 3. total_penalty_native_vs_rest__scenariusz_miesieczny_20p_30d_3z.png
-4. population_size_impact__scenariusz_miesieczny_20p_30d_3z.png   (OFAT: populacja)
-5. generations_impact__scenariusz_miesieczny_20p_30d_3z.png       (OFAT: generacje)
+4. population_size_impact__scenariusz_miesieczny_20p_30d_3z.png  (OFAT: populacja)
+5. generations_impact__scenariusz_miesieczny_20p_30d_3z.png      (OFAT: generacje)
 6. rest_overhead__scenariusz_miesieczny_20p_30d_3z.png
-8. mutation_rate_impact__scenariusz_miesieczny_20p_30d_3z.png     (OFAT: mutacja)
+7. mutation_rate_impact__scenariusz_miesieczny_20p_30d_3z.png    (OFAT: mutacja)
 
-Międzyscenariuszowy:
-7. scenario_quick_vs_monthly.png
+Miedzyscenariuszowy:
+8. scenario_quick_vs_monthly.png
 
-**Filtrowanie one-factor-at-a-time (OFAT):** wykresy wpływu pojedynczego
-parametru (populacja, generacje, mutacja) używają tylko eksperymentów z
-odpowiedniej grupy OFAT — wskazanych jawnie po ``identyfikator_eksperymentu``.
-Dzięki temu nie mieszają się eksperymenty z innych grup, które przypadkiem
-mają tę samą wartość parametru (np. baseline pop=60 nie wpadnie do wykresu
-generacji obok eksperymentu generacyjnego pop=60).
+Filtrowanie one-factor-at-a-time (OFAT): wykresy wplywu pojedynczego parametru
+(populacja, generacje, mutacja) uzywaja tylko eksperymentow z odpowiedniej
+grupy OFAT, wskazanych jawnie po identyfikator_eksperymentu. Dzieki temu nie
+mieszaja sie eksperymenty z innych grup, ktore przypadkiem maja te sama wartosc
+parametru (np. baseline pop=60 nie wpadnie do wykresu generacji obok
+eksperymentu generacyjnego pop=60).
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import argparse
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")  # Backend headless — działa w kontenerach i CI bez X-serwera.
+matplotlib.use("Agg")  # Backend headless, dziala w kontenerach i CI bez X-serwera.
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -44,7 +44,7 @@ NATIVE_CSV = "native_results.csv"
 REST_CSV = "rest_results.csv"
 DAG_RUNS_CSV = "dag_runs.csv"
 
-# Kolumny CSV per-eksperyment (patrz app/results_writer.py::CSV_FIELDNAMES).
+# Kolumny CSV per eksperyment (patrz app/results_writer.py::CSV_FIELDNAMES).
 COL_IMPLEMENTATION = "implementacja"
 COL_EXPERIMENT_ID = "identyfikator_eksperymentu"
 COL_SCENARIO_NAME = "nazwa_scenariusza"
@@ -61,7 +61,7 @@ COL_DAG_EXPERIMENTS_FILE = "plik_eksperymentow"
 
 STATUS_SUCCESS = "sukces"
 
-# Nazwa scenariusza miesięcznego (wartość pola `name`, zostaje po polsku).
+# Nazwa scenariusza miesiecznego, czyli wartosc pola name z pliku scenariusza.
 MONTHLY_SCENARIO_NAME = "scenariusz_miesieczny_20p_30d_3z"
 
 # Mapowanie nazw technicznych na czytelne etykiety osi.
@@ -74,8 +74,8 @@ EXPERIMENTS_FILE_TO_SCENARIO = {
     "experiments_monthly.json": "scenariusz miesięczny",
 }
 
-# Grupy one-factor-at-a-time (eksperymenty miesięczne). Każda grupa zmienia
-# tylko JEDEN parametr, reszta = baseline (mon01_bazowy).
+# Grupy one-factor-at-a-time (eksperymenty miesieczne). Kazda grupa zmienia
+# tylko jeden parametr, reszta pozostaje na poziomie baseline (mon01_bazowy).
 POPULATION_OFAT_GROUP = [
     "mon02_populacja_30",
     "mon01_bazowy",
@@ -94,14 +94,14 @@ MUTATION_OFAT_GROUP = [
     "mon09_mutacja_030",
 ]
 
-# Stała kolejność implementacji na wykresach (natywna przed REST).
+# Stala kolejnosc implementacji na wykresach (natywna przed REST).
 IMPLEMENTATION_ORDER = ["natywna", "REST"]
 
 
 # ---------- Loadery ----------
 
 def load_results(results_dir: Path) -> pd.DataFrame:
-    """Łączy oba per-eksperyment CSV-ki w jeden DataFrame ze samymi sukcesami."""
+    """Laczy oba pliki wynikow per eksperyment w jeden DataFrame z samymi sukcesami."""
     frames: list[pd.DataFrame] = []
     for filename in (NATIVE_CSV, REST_CSV):
         path = results_dir / filename
@@ -109,15 +109,15 @@ def load_results(results_dir: Path) -> pd.DataFrame:
             frames.append(pd.read_csv(path))
     if not frames:
         raise FileNotFoundError(
-            f"Brak plików CSV w {results_dir}. "
-            f"Uruchom najpierw DAG-i Airflow, żeby powstały {NATIVE_CSV} i {REST_CSV}."
+            f"Brak plikow CSV w {results_dir}. "
+            f"Uruchom najpierw DAG-i Airflow, zeby powstaly {NATIVE_CSV} i {REST_CSV}."
         )
     combined = pd.concat(frames, ignore_index=True)
     return combined[combined[COL_STATUS] == STATUS_SUCCESS].copy()
 
 
 def load_dag_runs(results_dir: Path) -> pd.DataFrame:
-    """Wczytuje ``results/dag_runs.csv``. Zwraca pusty DataFrame, jeśli pliku nie ma."""
+    """Wczytuje results/dag_runs.csv. Zwraca pusty DataFrame, gdy pliku nie ma."""
     path = results_dir / DAG_RUNS_CSV
     if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame()
@@ -127,6 +127,7 @@ def load_dag_runs(results_dir: Path) -> pd.DataFrame:
 # ---------- Helpery ----------
 
 def _save_figure(fig: plt.Figure, output_path: Path) -> None:
+    """Zapisuje wykres do pliku PNG, tworzac katalog wyjsciowy gdy trzeba."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
     fig.savefig(output_path, dpi=120)
@@ -134,16 +135,16 @@ def _save_figure(fig: plt.Figure, output_path: Path) -> None:
 
 
 def _order_implementation_columns(frame: pd.DataFrame) -> pd.DataFrame:
-    """Ustawia kolumny implementacji w kolejności natywna, REST (jeśli obecne)."""
+    """Ustawia kolumny implementacji w kolejnosci natywna, REST (jesli obecne)."""
     desired = [c for c in IMPLEMENTATION_ORDER if c in frame.columns]
     others = [c for c in frame.columns if c not in desired]
     return frame[desired + others]
 
 
-# ---------- 1. Czas całego DAG-a per scenariusz ----------
+# ---------- 1. Czas calego DAG-a per scenariusz ----------
 
 def plot_dag_duration_by_scenario(dag_runs_df: pd.DataFrame, output_path: Path) -> None:
-    """Oś X = scenariusz (szybki/miesięczny), dwa słupki (natywna, REST)."""
+    """Os X to scenariusz (szybki, miesieczny), dwa slupki (natywna, REST)."""
     if dag_runs_df.empty or COL_DAG_DURATION not in dag_runs_df.columns:
         return
     work = dag_runs_df.copy()
@@ -169,9 +170,10 @@ def plot_dag_duration_by_scenario(dag_runs_df: pd.DataFrame, output_path: Path) 
     _save_figure(fig, output_path)
 
 
-# ---------- 2-3, 6. Per-eksperyment (scenariusz miesięczny) ----------
+# ---------- 2-3, 6. Per eksperyment (scenariusz miesieczny) ----------
 
 def plot_duration_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    """Czas wykonania kazdego eksperymentu miesiecznego, natywna obok REST."""
     if monthly_df.empty:
         return
     pivot = (
@@ -190,6 +192,7 @@ def plot_duration_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
 
 
 def plot_total_penalty_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    """Kara calkowita najlepszego rozwiazania per eksperyment miesieczny."""
     if monthly_df.empty:
         return
     pivot = (
@@ -208,7 +211,11 @@ def plot_total_penalty_monthly(monthly_df: pd.DataFrame, output_path: Path) -> N
 
 
 def plot_rest_overhead_monthly(monthly_df: pd.DataFrame, output_path: Path) -> None:
-    """Narzut REST = czas_REST − czas_natywna per sparowane experiment_id."""
+    """Narzut REST liczony jako czas REST minus czas natywna per eksperyment.
+
+    Wymaga, by ten sam identyfikator_eksperymentu wystapil dla obu
+    implementacji, inaczej plik nie powstaje.
+    """
     pivot = monthly_df.pivot_table(index=COL_EXPERIMENT_ID, columns=COL_IMPLEMENTATION, values=COL_DURATION)
     if not {"natywna", "REST"}.issubset(pivot.columns):
         return
@@ -228,7 +235,7 @@ def plot_rest_overhead_monthly(monthly_df: pd.DataFrame, output_path: Path) -> N
     _save_figure(fig, output_path)
 
 
-# ---------- 4-5, 8. Wpływ pojedynczego parametru (OFAT) ----------
+# ---------- 4-5, 7. Wplyw pojedynczego parametru (OFAT) ----------
 
 def _plot_single_factor_impact(
     monthly_df: pd.DataFrame,
@@ -239,8 +246,11 @@ def _plot_single_factor_impact(
     x_label: str,
     title: str,
 ) -> None:
-    """Średnia kara całkowita w funkcji jednego parametru — tylko eksperymenty
-    z podanej grupy OFAT (filtr po ``identyfikator_eksperymentu``)."""
+    """Srednia kara calkowita w funkcji jednego parametru.
+
+    Bierze pod uwage tylko eksperymenty z podanej grupy OFAT (filtr po
+    identyfikator_eksperymentu), zeby nie mieszac grup badawczych.
+    """
     subset = monthly_df[monthly_df[COL_EXPERIMENT_ID].isin(experiment_ids)]
     if subset.empty:
         return
@@ -261,6 +271,7 @@ def _plot_single_factor_impact(
 
 
 def plot_population_size_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    """Wplyw rozmiaru populacji na jakosc (grupa OFAT populacji)."""
     _plot_single_factor_impact(
         monthly_df, output_path,
         experiment_ids=POPULATION_OFAT_GROUP,
@@ -271,6 +282,7 @@ def plot_population_size_impact(monthly_df: pd.DataFrame, output_path: Path) -> 
 
 
 def plot_generations_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    """Wplyw liczby generacji na jakosc (grupa OFAT generacji)."""
     _plot_single_factor_impact(
         monthly_df, output_path,
         experiment_ids=GENERATIONS_OFAT_GROUP,
@@ -281,6 +293,7 @@ def plot_generations_impact(monthly_df: pd.DataFrame, output_path: Path) -> None
 
 
 def plot_mutation_rate_impact(monthly_df: pd.DataFrame, output_path: Path) -> None:
+    """Wplyw wspolczynnika mutacji na jakosc (grupa OFAT mutacji)."""
     _plot_single_factor_impact(
         monthly_df, output_path,
         experiment_ids=MUTATION_OFAT_GROUP,
@@ -290,10 +303,10 @@ def plot_mutation_rate_impact(monthly_df: pd.DataFrame, output_path: Path) -> No
     )
 
 
-# ---------- 7. Porównanie międzyscenariuszowe ----------
+# ---------- 8. Porownanie miedzyscenariuszowe ----------
 
 def plot_scenario_quick_vs_monthly(df: pd.DataFrame, output_path: Path) -> None:
-    """Średni czas eksperymentu per scenariusz × implementacja."""
+    """Sredni czas eksperymentu w rozbiciu na scenariusz i implementacje."""
     if df[COL_SCENARIO_NAME].nunique() < 2:
         return
     work = df.copy()
@@ -324,6 +337,7 @@ def generate_all_plots(
     results_dir: Path = DEFAULT_RESULTS_DIR,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
 ) -> list[Path]:
+    """Generuje komplet wykresow raportowych i zwraca liste zapisanych plikow."""
     df = load_results(results_dir)
     dag_runs_df = load_dag_runs(results_dir)
     monthly_df = df[df[COL_SCENARIO_NAME] == MONTHLY_SCENARIO_NAME].copy()
@@ -337,11 +351,11 @@ def generate_all_plots(
         if output_path.exists():
             written.append(output_path)
 
-    # 1. dag_runs.csv → czas całego DAG-a per scenariusz
+    # 1. dag_runs.csv: czas calego DAG-a per scenariusz.
     _emit("dag_duration_native_vs_rest.png",
           lambda p: plot_dag_duration_by_scenario(dag_runs_df, p))
 
-    # 2-6, 8. scenariusz miesięczny
+    # 2-7. scenariusz miesieczny.
     _emit(f"duration_native_vs_rest__{suffix}.png",
           lambda p: plot_duration_monthly(monthly_df, p))
     _emit(f"total_penalty_native_vs_rest__{suffix}.png",
@@ -355,7 +369,7 @@ def generate_all_plots(
     _emit(f"mutation_rate_impact__{suffix}.png",
           lambda p: plot_mutation_rate_impact(monthly_df, p))
 
-    # 7. międzyscenariuszowy
+    # 8. miedzyscenariuszowy.
     _emit("scenario_quick_vs_monthly.png",
           lambda p: plot_scenario_quick_vs_monthly(df, p))
 

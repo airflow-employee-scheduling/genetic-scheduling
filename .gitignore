@@ -19,8 +19,6 @@ venv/
 
 # Environment
 .env*
-# Szablon - commitowany do repo (gitignore nie obsługuje inline comments,
-# komentarz musi być w osobnej linii)
 !.env.example
 
 # Docker / logs
@@ -51,10 +49,6 @@ plots/output/*.png
 .ipynb_checkpoints/
 Thumbs.db
 .DS_Store
-
-# Claude Code workspace
-CLAUDE.md
-.claude/
 
 # output
 results/

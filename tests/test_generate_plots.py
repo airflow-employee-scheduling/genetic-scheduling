@@ -76,13 +76,13 @@ def _experiment_row(implementation, experiment_id, scenario, pop, gen, mut, pena
 
 def _write_results(results_dir: Path) -> None:
     native_rows, rest_rows = [], []
-    # Scenariusz miesięczny — wszystkie eksperymenty OFAT.
+    # Scenariusz miesieczny: wszystkie eksperymenty OFAT.
     for experiment_id, pop, gen, mut in MONTHLY_EXPERIMENTS:
         native_rows.append(_experiment_row("natywna", experiment_id, MONTHLY_SCENARIO_NAME,
                                             pop, gen, mut, penalty=pop / 10.0, duration=1.0))
         rest_rows.append(_experiment_row("REST", experiment_id, MONTHLY_SCENARIO_NAME,
                                          pop, gen, mut, penalty=pop / 10.0, duration=2.0))
-    # Scenariusz domyślny — kilka eksperymentów (do scenario_quick_vs_monthly).
+    # Scenariusz domyslny: kilka eksperymentow (do scenario_quick_vs_monthly).
     for experiment_id in ("eks01_bazowy", "eks02_wieksza_populacja"):
         native_rows.append(_experiment_row("natywna", experiment_id, DEFAULT_SCENARIO_NAME,
                                             30, 40, 0.1, penalty=0.5, duration=0.1))

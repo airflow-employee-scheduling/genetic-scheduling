@@ -1,12 +1,18 @@
-"""Schedule cost function — hard and soft penalty components.
+"""Funkcja kosztu grafiku: skladniki kar twardych i miekkich.
 
-Returns a ``FitnessResult`` so callers can rank by ``total_penalty`` and log
-the full breakdown to CSV. Lower is better; 0 means a perfect schedule.
+Zwraca FitnessResult, dzieki czemu wywolujacy moze sortowac osobniki po
+total_penalty oraz zapisac pelne rozbicie kar do CSV. Czym mniejsza wartosc tym lepiej,
+0 oznacza grafik idealny.
 """
 from math import sqrt
 
 from app.models import FitnessResult, Schedule, Scenario
 
+# Domyslne wagi skladnikow kary. Ograniczenia twarde maja wage 100, a miekkie 1,
+# bo naruszenie twarde (np. niedostepny pracownik na zmianie) czyni grafik
+# nieakceptowalnym, podczas gdy naruszenie miekkie tylko obniza jego jakosc.
+# Dzieki temu algorytm najpierw eliminuje naruszenia twarde, a dopiero potem
+# optymalizuje skladniki miekkie.
 DEFAULT_WEIGHTS: dict[str, float] = {
     "understaffed": 100.0,
     "unavailable": 100.0,
@@ -18,6 +24,22 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 
 
 def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
+    """Oblicza kare grafiku jako sume wazonych skladnikow.
+
+    Liczone skladniki:
+    - niedoobsadzenie zmian (twarde): brakujace osoby wzgledem wymaganej obsady,
+    - przypisania niedostepnych pracownikow (twarde): osoba na slocie, w ktorym
+      nie jest dostepna,
+    - przekroczenia limitu dziennego (twarde): pracownik na wiecej niz jednej
+      zmianie w tym samym dniu ponad max_shifts_per_day,
+    - sprawiedliwosc (miekka): odchylenie standardowe liczby zmian na pracownika,
+    - przekroczenia limitu miesiecznego (miekkie): wiecej zmian niz indywidualny
+      max_shifts danego pracownika,
+    - nietrafione preferencje (miekkie): przypisanie poza zadeklarowanymi
+      preferencjami pracownika.
+
+    Wagi pochodza z DEFAULT_WEIGHTS i moga byc nadpisane przez scenario.weights.
+    """
     weights = {**DEFAULT_WEIGHTS, **(scenario.weights or {})}
     employees_by_id = {e.id: e for e in scenario.employees}
 
@@ -26,6 +48,8 @@ def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
     shifts_per_employee: dict[str, int] = {e.id: 0 for e in scenario.employees}
     shifts_per_employee_day: dict[tuple[str, str], int] = {}
 
+    # Jedno przejscie po slotach: zlicza niedoobsadzenie, niedostepnosc oraz
+    # buduje statystyki liczby zmian na pracownika i na pracownika w danym dniu.
     for (day, shift), assigned_employees in schedule.items():
         required = scenario.required_staff_for(shift)
         if len(assigned_employees) < required:
@@ -38,11 +62,15 @@ def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
             key = (employee_id, day)
             shifts_per_employee_day[key] = shifts_per_employee_day.get(key, 0) + 1
 
+    # Naruszenia limitu dziennego: kazda zmiana ponad max_shifts_per_day w jednym
+    # dniu liczy sie jako jedno naruszenie.
     daily_limit_overshoot = 0
     for count in shifts_per_employee_day.values():
         if count > scenario.max_shifts_per_day:
             daily_limit_overshoot += count - scenario.max_shifts_per_day
 
+    # Sprawiedliwosc: odchylenie standardowe liczby zmian na pracownika.
+    # Im rownomierniej rozlozona praca, tym mniejsza wartosc.
     counts = list(shifts_per_employee.values())
     if counts:
         mean = sum(counts) / len(counts)
@@ -51,6 +79,8 @@ def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
     else:
         fairness_stddev = 0.0
 
+    # Przekroczenia indywidualnego limitu miesiecznego (jesli pracownik ma
+    # ustawione max_shifts).
     max_shifts_overshoot = 0
     for employee in scenario.employees:
         if employee.max_shifts is not None:
@@ -58,6 +88,8 @@ def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
             if overshoot > 0:
                 max_shifts_overshoot += overshoot
 
+    # Nietrafione preferencje: przypisanie pracownika poza jego preferencjami.
+    # Liczone tylko dla pracownikow, ktorzy w ogole zadeklarowali preferencje.
     preference_misses = 0
     for employee in scenario.employees:
         if not employee.preferences:
@@ -66,6 +98,8 @@ def compute_penalty(schedule: Schedule, scenario: Scenario) -> FitnessResult:
             if employee.id in assigned_employees and (day, shift) not in employee.preferences:
                 preference_misses += 1
 
+    # Skladniki *_penalty to liczniki przemnozone przez wagi, a *_count to
+    # surowe liczniki naruszen (do raportowania ich liczby niezaleznie od wag).
     return FitnessResult(
         understaffed_shift_penalty=understaffed_count * weights["understaffed"],
         unavailable_employee_penalty=unavailable_count * weights["unavailable"],

@@ -1,4 +1,4 @@
-"""Single-experiment wrapper: runs the GA, times it, returns ExperimentResult."""
+"""Uruchomienie pojedynczego eksperymentu: odpala GA, mierzy czas, zwraca wynik."""
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -14,6 +14,7 @@ def _common_fields(
     timestamp: str,
     duration_seconds: float,
 ) -> dict[str, Any]:
+    """Pola wspolne dla wyniku udanego i bledu, niezalezne od przebiegu GA."""
     return {
         "implementation": implementation,
         "experiment_id": config.experiment_id,
@@ -32,6 +33,7 @@ def _success_result(
     common_fields: dict[str, Any],
     ga_result: dict[str, Any],
 ) -> ExperimentResult:
+    """Buduje wynik dla zakonczonego sukcesem przebiegu GA."""
     return ExperimentResult(
         **common_fields,
         best_generation=ga_result["best_generation"],
@@ -47,12 +49,11 @@ def _error_result(
     common_fields: dict[str, Any],
     error: Exception,
 ) -> ExperimentResult:
+    """Buduje wynik dla przebiegu zakonczonego wyjatkiem."""
     return ExperimentResult(
         **common_fields,
         best_generation=-1,
         status="blad",
-        # Zachowujemy typ wyjątku — sam komunikat (np. dla KeyError("foo"))
-        # gubiłby informację, że to KeyError.
         error_message=f"{type(error).__name__}: {error}",
         fitness=None,
         best_schedule=None,
@@ -65,6 +66,12 @@ def run_experiment(
     scenario: Scenario,
     implementation: str = "natywna",
 ) -> ExperimentResult:
+    """Uruchamia jeden eksperyment GA, mierzy czas i zwraca ExperimentResult.
+
+    Wyjatek z algorytmu nie jest propagowany dalej: zostaje zamieniony na wynik
+    ze statusem "blad", dzieki czemu pojedynczy bledny eksperyment nie przerywa
+    calego DAG-a.
+    """
     timestamp = datetime.now(timezone.utc).isoformat()
     start = time.perf_counter()
     try:

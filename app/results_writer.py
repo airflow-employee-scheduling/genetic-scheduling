@@ -1,10 +1,10 @@
-"""Persist experiment outcomes to disk: CSV row and best-schedule JSON.
+"""Zapis wynikow eksperymentow na dysk: wiersz CSV oraz najlepszy grafik w JSON.
 
-Two layers:
-- Low-level: ``append_csv_row``, ``save_schedule_json`` operate on plain dicts
-  so both the native DAG (which has ExperimentResult) and the REST DAG (which
-  has the worker's JSON payload) can share them.
-- High-level: ``append_experiment_result`` is sugar for the native side.
+Modul dziala na dwoch poziomach:
+- niski poziom: append_csv_row i save_schedule_json operuja na zwyklych
+  slownikach, dzieki czemu korzysta z nich zarowno DAG natywny (ma
+  ExperimentResult), jak i DAG REST (ma odpowiedz JSON od workera),
+- wysoki poziom: append_experiment_result to skrot dla strony natywnej.
 """
 import csv
 import json
@@ -15,14 +15,14 @@ from filelock import FileLock
 
 from app.models import ExperimentResult
 
-# Timeout for the inter-process file lock used when appending CSV rows.
-# Long enough to handle slow Airflow workers under load, short enough that a
-# deadlock surfaces as a failure instead of hanging the task forever.
+# Limit czasu na blokade pliku przy dopisywaniu wiersza CSV. Wystarczajaco
+# dlugi, by obsluzyc obciazonych workerow Airflow, ale na tyle krotki, by
+# ewentualny zakleszczenie ujawnilo sie jako blad, a nie zawieszenie taska.
 _CSV_LOCK_TIMEOUT_SECONDS = 60
 
-# Polskie nazwy kolumn CSV — jedyne źródło prawdy dla schematu wyjściowego.
-# Atrybuty dataclassów (np. ExperimentResult.total_penalty) pozostają po angielsku;
-# tłumaczenie nazw zachodzi w ExperimentResult.to_csv_row().
+# Kolejnosc i nazwy kolumn w pliku wynikow eksperymentow. Stanowi jedyne zrodlo
+# prawdy dla schematu CSV. Atrybuty dataclassow pozostaja po angielsku, a ich
+# tlumaczenie na polskie nazwy kolumn odbywa sie w ExperimentResult.to_csv_row.
 CSV_FIELDNAMES: list[str] = [
     "implementacja",
     "identyfikator_eksperymentu",
@@ -41,7 +41,7 @@ CSV_FIELDNAMES: list[str] = [
     "kara_ograniczen_twardych",
     "kara_ograniczen_miekkich",
     "kara_sprawiedliwosci",
-    # Surowe liczniki naruszeń — uzupełnienie do wartości kar (kara = licznik × waga).
+    # Surowe liczniki naruszen, uzupelnienie do wartosci kar (kara = licznik * waga).
     "liczba_naruszen_twardych",
     "liczba_naruszen_miekkich",
     "liczba_nieobsadzonych_zmian",
@@ -50,7 +50,7 @@ CSV_FIELDNAMES: list[str] = [
     "liczba_przekroczen_limitu_miesiecznego",
 ]
 
-# Schemat dla results/dag_runs.csv — jeden wiersz per uruchomienie DAG-a.
+# Kolejnosc kolumn w pliku results/dag_runs.csv (jeden wiersz na uruchomienie DAG-a).
 DAG_RUNS_CSV_FIELDNAMES: list[str] = [
     "identyfikator_uruchomienia",
     "dag_id",
@@ -73,7 +73,7 @@ def _append_row_with_lock(
     csv_path: Path,
     fieldnames: list[str],
 ) -> None:
-    """Wspólne jądro appendowania CSV z lockiem międzyprocesowym."""
+    """Wspolne jadro dopisywania wiersza CSV pod blokada miedzyprocesowa."""
     csv_path = Path(csv_path)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = csv_path.with_suffix(csv_path.suffix + ".lock")
@@ -87,27 +87,27 @@ def _append_row_with_lock(
 
 
 def append_csv_row(row: dict[str, Any], csv_path: Path) -> None:
-    """Dopisuje jeden wiersz do CSV wyników eksperymentów, dopisując nagłówek
-    przy pierwszym zapisie.
+    """Dopisuje jeden wiersz do CSV wynikow, tworzac naglowek przy pierwszym zapisie.
 
-    **Bezpieczne przy współbieżnym zapisie**: dynamic task mapping w Airflow
-    odpala każdy zmapowany task jako osobny proces, więc naiwny ``exists() →
-    write_header`` race-uje i duplikuje nagłówek. Serializujemy
-    ``sprawdzenie + zapis nagłówka + zapis wiersza`` pod międzyprocesowym
-    lockiem (``filelock``).
+    Zapis jest bezpieczny przy wspolbieznosci. Dynamic task mapping w Airflow
+    odpala kazdy zmapowany task jako osobny proces, wiec naiwne sprawdzenie
+    "czy plik istnieje" przed zapisem naglowka prowadzi do wyscigu i duplikatu
+    naglowka. Sekwencja sprawdzenie naglowka, zapis naglowka i zapis wiersza
+    jest serializowana pod blokada miedzyprocesowa (filelock).
 
-    Dodatkowe klucze w ``row``, których nie ma w ``CSV_FIELDNAMES``, są
-    ignorowane. Brakujące klucze trafiają jako pusty string.
+    Klucze w row spoza CSV_FIELDNAMES sa ignorowane, a brakujace klucze
+    zapisywane jako pusty string.
     """
     _append_row_with_lock(row, csv_path, CSV_FIELDNAMES)
 
 
 def append_dag_run_row(row: dict[str, Any], csv_path: Path) -> None:
-    """Dopisuje jeden wiersz do ``results/dag_runs.csv``.
+    """Dopisuje jeden wiersz do results/dag_runs.csv.
 
-    Również bezpieczne przy współbieżnym zapisie — gdyby natywny i REST DAG
-    skończyły się jednocześnie, oba taski ``record_dag_run`` używają tego
-    samego lockfile."""
+    Rowniez bezpieczne przy wspolbieznosci: gdyby DAG natywny i REST zakonczyly
+    sie jednoczesnie, oba taski record_dag_run korzystaja z tego samego pliku
+    blokady.
+    """
     _append_row_with_lock(row, csv_path, DAG_RUNS_CSV_FIELDNAMES)
 
 
@@ -116,9 +116,10 @@ def save_schedule_json(
     experiment_id: str,
     directory: Path,
 ) -> Optional[Path]:
-    """Persist the best schedule as ``{directory}/{experiment_id}.json``.
+    """Zapisuje najlepszy grafik jako plik {directory}/{experiment_id}.json.
 
-    Returns the written path, or ``None`` if there was no schedule to write."""
+    Zwraca sciezke zapisanego pliku albo None, gdy nie bylo grafiku do zapisu.
+    """
     if schedule_json is None:
         return None
     directory = Path(directory)
@@ -133,6 +134,6 @@ def append_experiment_result(
     csv_path: Path,
     schedules_dir: Path,
 ) -> None:
-    """High-level helper for the native side: write both CSV row and JSON schedule."""
+    """Skrot dla strony natywnej: zapisuje jednoczesnie wiersz CSV i grafik JSON."""
     append_csv_row(result.to_csv_row(), csv_path)
     save_schedule_json(result.best_schedule_as_json_dict(), result.experiment_id, schedules_dir)

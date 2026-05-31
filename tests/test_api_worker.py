@@ -1,4 +1,4 @@
-"""Smoke testy dla workera FastAPI. Używa TestClient FastAPI — bez prawdziwego HTTP."""
+"""Smoke testy dla workera FastAPI. Uzywaja TestClient, bez prawdziwego HTTP."""
 import pytest
 
 try:

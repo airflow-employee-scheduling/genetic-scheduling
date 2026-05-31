@@ -1,15 +1,15 @@
-"""Airflow DAG (implementacja A — natywna).
+"""DAG Airflow, implementacja A (natywna).
 
-Uruchamia algorytm genetyczny bezpośrednio w taskach Pythona workera Airflow.
-Używa dynamic task mappingu (``.expand()``), żeby uruchomić jeden task per
-konfiguracja eksperymentu wczytana z pliku wskazanego przez parametr
-``experiments_file`` (default: ``experiments.json``).
+Uruchamia algorytm genetyczny bezposrednio w taskach Pythona workera Airflow.
+Uzywa dynamic task mappingu (.expand()), zeby uruchomic jeden task na kazda
+konfiguracje eksperymentu wczytana z pliku wskazanego przez parametr
+experiments_file (domyslnie experiments.json).
 
-Wyjścia:
-- ``results/native_results.csv`` — jeden wiersz per eksperyment.
-- ``results/schedules/{experiment_id}.json`` — najlepszy grafik per eksperyment.
-- ``results/dag_runs.csv`` — jeden wiersz per uruchomienie DAG-a (czas
-  całkowity, liczba sukcesów/błędów, statystyki kary).
+Wyjscia:
+- results/native_results.csv: jeden wiersz na eksperyment,
+- results/schedules/{experiment_id}.json: najlepszy grafik na eksperyment,
+- results/dag_runs.csv: jeden wiersz na uruchomienie DAG-a (czas calkowity,
+  liczba sukcesow i bledow, statystyki kary).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ DEFAULT_ARGS = {
 
 @dag(
     dag_id="native_employee_scheduling_dag",
-    description="Natywne wykonanie eksperymentów GA przez Airflow.",
+    description="Natywne wykonanie eksperymentow GA przez Airflow.",
     schedule=None,
     start_date=datetime(2026, 1, 1),
     catchup=False,
@@ -48,11 +48,11 @@ DEFAULT_ARGS = {
         "experiments_file": Param(
             "experiments.json",
             type="string",
-            title="Plik konfiguracji eksperymentów",
+            title="Plik konfiguracji eksperymentow",
             description=(
                 "Nazwa pliku JSON w folderze configs/. "
                 "Wybierz experiments.json dla szybkiego scenariusza (6 prac., 7 dni) "
-                "lub experiments_monthly.json dla scenariusza miesięcznego "
+                "lub experiments_monthly.json dla scenariusza miesiecznego "
                 "(20 prac., 30 dni, 3 zmiany)."
             ),
             enum=["experiments.json", "experiments_monthly.json"],
@@ -63,9 +63,13 @@ def native_employee_scheduling_dag() -> None:
 
     @task
     def load_experiment_specs() -> list[dict]:
-        """Wczytuje plik eksperymentów wskazany przez Param ``experiments_file``
-        i zwraca listę dictów (Airflow XCom przenosi JSON, nie dataclassy).
-        Każdy dict jest samowystarczalny — niesie ``scenario_file``."""
+        """Wczytuje plik eksperymentow wskazany przez parametr experiments_file
+        i zwraca liste slownikow.
+
+        Airflow przekazuje dane miedzy taskami przez XCom w formacie JSON, wiec
+        dataclassy sa konwertowane na slowniki. Kazdy slownik jest
+        samowystarczalny, bo niesie pole scenario_file.
+        """
         from app.config_loader import load_experiments
 
         context = get_current_context()
@@ -78,8 +82,11 @@ def native_employee_scheduling_dag() -> None:
 
     @task
     def run_one_experiment(experiment_spec: dict) -> dict:
-        """Uruchamia jeden eksperyment GA in-process i zapisuje jego wiersz
-        CSV oraz JSON z najlepszym grafikiem."""
+        """Uruchamia jeden eksperyment GA w procesie workera i zapisuje wynik.
+
+        Zapisuje wiersz CSV oraz JSON z najlepszym grafikiem, a zwraca wiersz
+        CSV (trafia on do agregacji w kolejnych taskach).
+        """
         from app.config_loader import load_scenario
         from app.experiment_runner import run_experiment
         from app.models import ExperimentConfig
@@ -104,7 +111,10 @@ def native_employee_scheduling_dag() -> None:
 
     @task
     def summarize(rows: list[dict]) -> dict:
-        """Krótka agregacja — logowana w wyjściu taska, użyteczna do raportu."""
+        """Agreguje wyniki taskow: liczba eksperymentow, sukcesow i najlepsza kara.
+
+        Wynik trafia do logow Airflow.
+        """
         successful_experiments = sum(1 for row in rows if row.get("status") == "sukces")
         best_total_penalty = min(
             (float(row["kara_calkowita"]) for row in rows
@@ -120,9 +130,11 @@ def native_employee_scheduling_dag() -> None:
 
     @task(trigger_rule="all_done")
     def record_dag_run(rows: list[dict], experiment_specs: list[dict]) -> dict:
-        """Zapisuje wiersz do ``results/dag_runs.csv`` z czasem całego DAG-a i
-        agregatami. ``trigger_rule="all_done"`` ⇒ uruchamia się także przy
-        częściowych błędach."""
+        """Zapisuje jeden wiersz do results/dag_runs.csv z czasem i agregatami DAG-a.
+
+        Reguly trigger_rule="all_done" sprawiaja, ze task uruchamia sie takze,
+        gdy czesc eksperymentow zakonczyla sie bledem.
+        """
         from app.results_writer import append_dag_run_row
 
         context = get_current_context()
@@ -160,6 +172,9 @@ def native_employee_scheduling_dag() -> None:
         append_dag_run_row(row, DAG_RUNS_CSV)
         return row
 
+    # Budowa grafu zadan. .expand() tworzy jeden zmapowany task run_one_experiment
+    # na kazdy element listy experiment_specs, czyli rozgalezia obliczenia
+    # rownolegle (dynamic task mapping).
     experiment_specs = load_experiment_specs()
     rows = run_one_experiment.expand(experiment_spec=experiment_specs)
     summarize(rows)
