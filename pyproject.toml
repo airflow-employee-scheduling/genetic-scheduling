@@ -2,10 +2,6 @@
 pythonpath = ["."]
 testpaths = ["tests"]
 filterwarnings = [
-    # matplotlib 3.9.2 woła wewnętrznie deprecated API pyparsing
-    # (`oneOf`, `parseString`, `resetCache`, `enablePackrat`). Naprawione
-    # w matplotlib 3.10+; do czasu upgrade'u ignorujemy, bo to czysto
-    # third-party noise — nasz kod nie używa pyparsing bezpośrednio.
     "ignore::DeprecationWarning:matplotlib._fontconfig_pattern",
     "ignore::DeprecationWarning:matplotlib._mathtext",
 ]
